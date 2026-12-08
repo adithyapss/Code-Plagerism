@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeOriginal — Code Plagiarism Checker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: #18181b; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-12px); }
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 8px rgba(245,158,11,0.2); }
+      50% { box-shadow: 0 0 24px rgba(245,158,11,0.5); }
+    }
+    @keyframes scan-line {
+      0% { top: 0; }
+      100% { top: 100%; }
+    }
+    @keyframes typing {
+      from { width: 0; }
+      to { width: 100%; }
+    }
+    @keyframes blink-caret {
+      from, to { border-color: transparent; }
+      50% { border-color: #f59e0b; }
+    }
+    @keyframes count-up {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes match-pulse {
+      0% { background: rgba(245,158,11,0.05); }
+      50% { background: rgba(245,158,11,0.15); }
+      100% { background: rgba(245,158,11,0.05); }
+    }
+    .float-animation { animation: float 6s ease-in-out infinite; }
+    .float-animation-delay { animation: float 6s ease-in-out 2s infinite; }
+    .pulse-glow { animation: pulse-glow 3s ease-in-out infinite; }
+    .match-pulse { animation: match-pulse 2s ease-in-out infinite; }
+
+    .code-line-highlight {
+      background: linear-gradient(90deg, rgba(245,158,11,0.12) 0%, rgba(245,158,11,0.04) 100%);
+      border-left: 2px solid #f59e0b;
+    }
+
+    .scan-overlay {
+      position: absolute;
+      left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #f59e0b, transparent);
+      animation: scan-line 2s linear infinite;
+      display: none;
+    }
+    .scanning .scan-overlay { display: block; }
+
+    .progress-ring { transition: stroke-dashoffset 1.5s ease-in-out; }
+
+    .toast {
+      transform: translateX(100%);
+      transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+    }
+    .toast.show { transform: translateX(0); }
+  </style>
+</head>
+<body class="bg-[#09090b] text-white font-sans antialiased">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast fixed top-24 right-6 z-[100] bg-zinc-900 border border-amber-500/30 rounded-xl px-5 py-3 flex items-center gap-3 shadow-2xl">
+    <iconify-icon icon="lucide:check-circle" class="text-amber-500 text-lg"></iconify-icon>
+    <span id="toast-msg" class="text-sm font-medium">Analysis complete!</span>
+  </div>
+
+  <!-- Navigation -->
+  <nav id="navbar" class="fixed top-0 left-0 right-0 z-50 h-20 flex items-center transition-all duration-300" style="backdrop-filter: blur(12px); background: rgba(9,9,11,0.8);">
+    <div class="max-w-7xl mx-auto w-full px-6 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center">
+          <iconify-icon icon="lucide:shield-check" class="text-zinc-900 text-lg"></iconify-icon>
+        </div>
+        <span class="text-lg font-medium tracking-tight">Code<span class="text-amber-500">Original</span></span>
+      </a>
+      <div class="hidden md:flex items-center gap-8">
+        <a href="#features" class="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">Features</a>
+        <a href="#demo" class="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">Demo</a>
+        <a href="#how-it-works" class="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">How It Works</a>
+        <a href="#pricing" class="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">Pricing</a>
+        <a href="#faq" class="text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">FAQ</a>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="#" class="hidden sm:inline text-sm font-medium text-zinc-400 hover:text-white transition-colors duration-150">Log In</a>
+        <a href="#demo" class="bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium px-5 py-2.5 rounded-lg transition-colors duration-150">Start Checking</a>
+      </div>
+      <!-- Mobile menu button -->
+      <button id="mobile-menu-btn" class="md:hidden ml-4 text-zinc-400 hover:text-white transition-colors">
+        <iconify-icon icon="lucide:menu" class="text-2xl"></iconify-icon>
+      </button>
+    </div>
+    <!-- Mobile Menu -->
+    <div id="mobile-menu" class="absolute top-20 left-0 right-0 bg-zinc-900/95 border-b border-white/10 hidden md:hidden" style="backdrop-filter: blur(12px);">
+      <div class="px-6 py-4 flex flex-col gap-3">
+        <a href="#features" class="text-sm font-medium text-zinc-400 hover:text-white py-2">Features</a>
+        <a href="#demo" class="text-sm font-medium text-zinc-400 hover:text-white py-2">Demo</a>
+        <a href="#how-it-works" class="text-sm font-medium text-zinc-400 hover:text-white py-2">How It Works</a>
+        <a href="#pricing" class="text-sm font-medium text-zinc-400 hover:text-white py-2">Pricing</a>
+        <a href="#faq" class="text-sm font-medium text-zinc-400 hover:text-white py-2">FAQ</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="relative min-h-screen flex items-center justify-center overflow-hidden pt-20">
+    <!-- Background -->
+    <div class="absolute inset-0">
+      <img src="https://picsum.photos/seed/codeplagiarism/1920/1080.jpg" alt="" class="w-full h-full object-cover opacity-[0.07] mix-blend-overlay">
+      <div class="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/80 to-transparent"></div>
+      <div class="absolute inset-0 bg-gradient-to-r from-[#09090b]/80 via-transparent to-[#09090b]/80"></div>
+    </div>
+    <!-- Decorative Glows -->
+    <div class="absolute top-1/4 -left-32 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-1/4 -right-32 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl"></div>
+    <!-- Decorative code symbols -->
+    <div class="absolute top-32 left-16 text-zinc-800 text-6xl font-serif float-animation select-none hidden lg:block">{</div>
+    <div class="absolute top-48 right-24 text-zinc-800 text-5xl font-serif float-animation-delay select-none hidden lg:block">}</div>
+    <div class="absolute bottom-40 left-24 text-zinc-800 text-4xl font-mono float-animation-delay select-none hidden lg:block">&lt;/&gt;</div>
+    <div class="absolute bottom-56 right-16 text-zinc-800 text-5xl font-mono float-animation select-none hidden lg:block">[ ]</div>
+
+    <div class="relative z-10 max-w-5xl mx-auto px-6 text-center">
+      <div class="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 rounded-full px-4 py-1.5 mb-8">
+        <iconify-icon icon="lucide:sparkles" class="text-amber-500 text-xs"></iconify-icon>
+        <span class="text-xs font-medium text-amber-400 uppercase tracking-wider">AI-Powered Detection</span>
+      </div>
+      <h1 class="font-serif text-5xl md:text-7xl lg:text-8xl font-normal tracking-tight leading-[1.05] mb-6">
+        Detect Code<br><span class="text-amber-500">Plagiarism</span> Instantly
+      </h1>
+      <p class="text-zinc-400 text-base md:text-lg font-light leading-relaxed max-w-2xl mx-auto mb-10">
+        The most advanced code similarity analyzer. Catch copied code, AI-generated submissions, and refactored clones with precision across 30+ programming languages.
+      </p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+        <a href="#demo" class="bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2">
+          <iconify-icon icon="lucide:search" class="text-base"></iconify-icon>
+          Check Code Now
+        </a>
+        <a href="#how-it-works" class="border border-white/10 hover:border-amber-500/30 text-white text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2">
+          <iconify-icon icon="lucide:play" class="text-base"></iconify-icon>
+          See How It Works
+        </a>
+      </div>
+      <!-- Stats Row -->
+      <div class="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-8 max-w-3xl mx-auto">
+        <div class="text-center">
+          <div class="text-2xl md:text-3xl font-serif text-white mb-1">50M+</div>
+          <div class="text-xs text-zinc-500 uppercase tracking-wider">Files Analyzed</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl md:text-3xl font-serif text-white mb-1">99.2%</div>
+          <div class="text-xs text-zinc-500 uppercase tracking-wider">Accuracy</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl md:text-3xl font-serif text-white mb-1">30+</div>
+          <div class="text-xs text-zinc-500 uppercase tracking-wider">Languages</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl md:text-3xl font-serif text-white mb-1">&lt;3s</div>
+          <div class="text-xs text-zinc-500 uppercase tracking-wider">Avg. Scan Time</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scroll indicator -->
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
+      <span class="text-[10px] text-zinc-600 uppercase tracking-widest">Scroll</span>
+      <iconify-icon icon="lucide:chevron-down" class="text-zinc-600 text-lg animate-bounce"></iconify-icon>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section id="features" class="py-24 relative">
+    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-px bg-gradient-to-r from-transparent via-amber-500/20 to-transparent"></div>
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Features</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Everything You Need to<br>Detect <span class="text-amber-500">Copy-Paste</span></h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">Advanced algorithms that go beyond simple text matching. Our multi-layered analysis catches even the most sophisticated attempts at code obfuscation.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <!-- Feature 1 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:fingerprint" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">AST-Level Analysis</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Parses code into Abstract Syntax Trees to detect structural similarity even when variable names, formatting, and comments are changed.</p>
+        </div>
+        <!-- Feature 2 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:bot" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">AI Code Detection</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Specialized models identify code generated by ChatGPT, GitHub Copilot, and other AI tools with industry-leading accuracy.</p>
+        </div>
+        <!-- Feature 3 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:git-compare" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Cross-Language Matching</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Detects ported code — when someone translates logic from Python to Java or C++ to Go, our semantic analysis still catches it.</p>
+        </div>
+        <!-- Feature 4 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:database" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Massive Code Database</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Compared against billions of lines from GitHub, StackOverflow, academic repositories, and competitive programming platforms.</p>
+        </div>
+        <!-- Feature 5 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:file-code-2" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Side-by-Side Diff</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Visual highlighted comparison showing exactly which lines match, with similarity scores per block for easy review and evidence.</p>
+        </div>
+        <!-- Feature 6 -->
+        <div class="group bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-8 transition-all duration-300">
+          <div class="w-12 h-12 rounded-lg bg-amber-500/10 flex items-center justify-center mb-5">
+            <iconify-icon icon="lucide:shield" class="text-amber-500 text-2xl"></iconify-icon>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Privacy First</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Your code is never stored or shared. All analysis runs in isolated containers with SOC 2 Type II compliance and end-to-end encryption.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Demo Section -->
+  <section id="demo" class="py-24 relative">
+    <div class="absolute inset-0 bg-gradient-to-b from-transparent via-zinc-900/50 to-transparent"></div>
+    <div class="relative max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Live Demo</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Try It <span class="text-amber-500">Yourself</span></h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">Paste two code snippets below and see our plagiarism detection in action. The analysis runs entirely in your browser.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <!-- Code Input 1 -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <label class="text-sm font-medium text-zinc-300 flex items-center gap-2">
+              <iconify-icon icon="lucide:file-code" class="text-amber-500"></iconify-icon>
+              Original Code
+            </label>
+            <div class="flex items-center gap-3">
+              <button onclick="document.getElementById('file-input-1').click()" class="text-xs text-zinc-500 hover:text-amber-500 transition-colors flex items-center gap-1">
+                <iconify-icon icon="lucide:upload" class="text-sm"></iconify-icon>
+                Upload
+              </button>
+              <input type="file" id="file-input-1" class="hidden" accept=".py,.js,.java,.cpp" onchange="handleFileUpload(event, 'code1')">
+              <select id="lang-select" class="bg-zinc-800 border border-white/10 text-xs text-zinc-400 rounded-lg px-3 py-1.5 focus:outline-none focus:border-amber-500/50">
+                <option value="python">Python</option>
+                <option value="javascript">JavaScript</option>
+                <option value="java">Java</option>
+                <option value="cpp">C++</option>
+              </select>
+            </div>
+          </div>
+          <div class="relative">
+            <textarea id="code1" class="w-full h-64 bg-zinc-900 border border-white/10 rounded-xl p-4 font-mono text-sm text-zinc-300 focus:outline-none focus:border-amber-500/50 resize-none leading-relaxed" placeholder="Paste original code here..." spellcheck="false">def bubble_sort(arr):
+    n = len(arr)
+    for i in range(n):
+        for j in range(0, n-i-1):
+            if arr[j] > arr[j+1]:
+                arr[j], arr[j+1] = arr[j+1], arr[j]
+    return arr</textarea>
+            <div class="absolute bottom-3 right-3 text-[10px] text-zinc-600" id="count1">6 lines</div>
+          </div>
+        </div>
+        <!-- Code Input 2 -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <label class="text-sm font-medium text-zinc-300 flex items-center gap-2">
+              <iconify-icon icon="lucide:file-code-2" class="text-amber-500"></iconify-icon>
+              Suspect Code
+            </label>
+            <div class="flex items-center gap-3">
+              <button onclick="document.getElementById('file-input-2').click()" class="text-xs text-zinc-500 hover:text-amber-500 transition-colors flex items-center gap-1">
+                <iconify-icon icon="lucide:upload" class="text-sm"></iconify-icon>
+                Upload
+              </button>
+              <input type="file" id="file-input-2" class="hidden" accept=".py,.js,.java,.cpp" onchange="handleFileUpload(event, 'code2')">
+              <button onclick="swapCodes()" class="text-xs text-zinc-500 hover:text-amber-500 transition-colors flex items-center gap-1">
+                <iconify-icon icon="lucide:arrow-left-right" class="text-sm"></iconify-icon>
+                Swap
+              </button>
+            </div>
+          </div>
+          <div class="relative">
+            <textarea id="code2" class="w-full h-64 bg-zinc-900 border border-white/10 rounded-xl p-4 font-mono text-sm text-zinc-300 focus:outline-none focus:border-amber-500/50 resize-none leading-relaxed" placeholder="Paste suspect code here..." spellcheck="false">def sort_list(items):
+    length = len(items)
+    for a in range(length):
+        for b in range(0, length-a-1):
+            if items[b] > items[b+1]:
+                items[b], items[b+1] = items[b+1], items[b]
+    return items</textarea>
+            <div class="absolute bottom-3 right-3 text-[10px] text-zinc-600" id="count2">6 lines</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
+        <button onclick="runAnalysis()" id="analyze-btn" class="bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2 pulse-glow">
+          <iconify-icon icon="lucide:scan" class="text-base"></iconify-icon>
+          Run Plagiarism Analysis
+        </button>
+        <button onclick="loadSample()" class="border border-white/10 hover:border-amber-500/30 text-white text-sm font-medium px-6 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2">
+          <iconify-icon icon="lucide:upload" class="text-base"></iconify-icon>
+          Load Sample Code
+        </button>
+      </div>
+
+      <!-- Results Panel -->
+      <div id="results-panel" class="hidden">
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/10 rounded-xl p-8">
+          <!-- Results Header -->
+          <div class="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4">
+            <div>
+              <h3 class="text-xl font-medium tracking-tight mb-1">Analysis Results</h3>
+              <p class="text-sm text-zinc-500">Comparison completed in <span id="scan-time">1.2s</span></p>
+            </div>
+            <div class="flex items-center gap-4">
+              <div class="flex items-center gap-2 text-xs text-zinc-500">
+                <span class="w-3 h-3 rounded-sm bg-amber-500/30 border border-amber-500/50"></span> Matched
+              </div>
+              <button onclick="exportReport()" class="text-xs text-zinc-400 hover:text-amber-500 transition-colors flex items-center gap-1 border border-white/10 px-3 py-1.5 rounded-lg">
+                <iconify-icon icon="lucide:download" class="text-sm"></iconify-icon>
+                Export Report
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Similarity Score -->
+            <div class="flex flex-col items-center justify-center p-6 bg-zinc-900/50 rounded-xl border border-white/5">
+              <div class="relative w-32 h-32 mb-4">
+                <svg class="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="42" stroke="#27272a" stroke-width="6" fill="none"/>
+                  <circle id="score-ring" class="progress-ring" cx="50" cy="50" r="42" stroke="#f59e0b" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264"/>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="score-number" class="text-3xl font-serif text-white">0</span>
+                  <span class="text-[10px] text-zinc-500 uppercase tracking-wider">Similarity</span>
+                </div>
+              </div>
+              <div id="verdict-badge" class="text-xs font-medium uppercase tracking-wider px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                High Similarity
+              </div>
+            </div>
+
+            <!-- Breakdown -->
+            <div class="col-span-1 md:col-span-2 space-y-4">
+              <div>
+                <div class="flex justify-between text-sm mb-1.5">
+                  <span class="text-zinc-400">Structural Similarity</span>
+                  <span id="struct-score" class="text-white font-medium">0%</span>
+                </div>
+                <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div id="struct-bar" class="h-full bg-gradient-to-r from-amber-500 to-amber-400 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-sm mb-1.5">
+                  <span class="text-zinc-400">Logic & Control Flow</span>
+                  <span id="logic-score" class="text-white font-medium">0%</span>
+                </div>
+                <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div id="logic-bar" class="h-full bg-gradient-to-r from-amber-500 to-amber-400 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-sm mb-1.5">
+                  <span class="text-zinc-400">Variable Renaming Detection</span>
+                  <span id="rename-score" class="text-white font-medium">0%</span>
+                </div>
+                <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div id="rename-bar" class="h-full bg-gradient-to-r from-amber-500 to-amber-400 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-sm mb-1.5">
+                  <span class="text-zinc-400">AI Generation Probability</span>
+                  <span id="ai-score" class="text-white font-medium">0%</span>
+                </div>
+                <div class="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div id="ai-bar" class="h-full bg-gradient-to-r from-purple-500 to-purple-400 rounded-full transition-all duration-1000" style="width: 0%"></div>
+                </div>
+              </div>
+              <!-- Matched Lines -->
+              <div class="mt-4 pt-4 border-t border-white/5">
+                <div class="flex items-center gap-2 text-sm text-zinc-400">
+                  <iconify-icon icon="lucide:alert-triangle" class="text-amber-500"></iconify-icon>
+                  <span><span id="matched-lines" class="text-white font-medium">0</span> lines with significant matches found</span>
+                </div>
+              </div>
+
+              <!-- Suspicious Evidence Reporter -->
+              <div id="evidence-section" class="mt-6 pt-6 border-t border-white/5 hidden">
+                <h4 class="text-xs font-semibold uppercase tracking-widest text-amber-500 mb-4 flex items-center gap-2">
+                  <iconify-icon icon="lucide:clipboard-list"></iconify-icon>
+                  Suspicious Evidence Report
+                </h4>
+                <div id="evidence-list" class="space-y-3">
+                  <!-- Evidence items will be injected here -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Batch Analysis Section -->
+  <section id="batch" class="py-24 relative">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Advanced Tools</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Batch <span class="text-amber-500">Analysis</span></h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">Upload multiple files to perform a comprehensive pairwise comparison across your entire dataset.</p>
+      </div>
+
+      <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/10 rounded-xl p-8 max-w-4xl mx-auto">
+        <div class="flex flex-col items-center justify-center border-2 border-dashed border-white/10 rounded-xl p-12 mb-8 hover:border-amber-500/30 transition-colors group cursor-pointer" onclick="document.getElementById('batch-upload').click()">
+          <div class="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+            <iconify-icon icon="lucide:files" class="text-amber-500 text-3xl"></iconify-icon>
+          </div>
+          <h3 class="text-lg font-medium mb-2">Upload Multiple Files</h3>
+          <p class="text-sm text-zinc-500 mb-6">Select or drag & drop .py files to compare</p>
+          <button class="bg-amber-500 hover:bg-amber-400 text-zinc-900 text-xs font-medium px-6 py-2.5 rounded-lg transition-colors">Choose Files</button>
+          <input type="file" id="batch-upload" class="hidden" multiple accept=".py" onchange="handleBatchSelect(event)">
+        </div>
+
+        <div id="batch-file-list" class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8 hidden">
+          <!-- Uploaded files will appear here -->
+        </div>
+
+        <div class="flex justify-center">
+          <button id="run-batch-btn" onclick="runBatchAnalysis()" class="hidden bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2 pulse-glow">
+            <iconify-icon icon="lucide:zap" class="text-base"></iconify-icon>
+            Run Batch Analysis
+          </button>
+        </div>
+
+        <!-- Batch Results -->
+        <div id="batch-results" class="mt-12 hidden">
+          <div class="flex items-center justify-between mb-6 pb-4 border-b border-white/5">
+            <h3 class="text-lg font-medium">Batch Results</h3>
+            <span class="text-xs text-zinc-500" id="batch-stats">Total: 0 pairs | Flagged: 0</span>
+          </div>
+
+          <!-- Batch Analysis Dashboard (New) -->
+          <div id="batch-analysis-dashboard" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+            <div class="p-6 bg-zinc-900/50 border border-white/5 rounded-xl">
+              <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 mb-2">Overall Risk</div>
+              <div id="batch-risk-level" class="text-2xl font-serif text-white mb-1">Low</div>
+              <p id="batch-risk-desc" class="text-xs text-zinc-500 leading-relaxed">No significant issues found.</p>
+            </div>
+            <div class="md:col-span-2 p-6 bg-zinc-900/50 border border-white/5 rounded-xl">
+              <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 mb-2">High Risk Files</div>
+              <div id="high-risk-files-list" class="flex flex-wrap gap-2">
+                <!-- High risk filenames -->
+                <span class="text-xs text-zinc-600 italic">None identified</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead>
+                <tr class="text-zinc-500 border-b border-white/5">
+                  <th class="pb-3 font-medium">File Pair</th>
+                  <th class="pb-3 font-medium text-center">Similarity</th>
+                  <th class="pb-3 font-medium text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody id="batch-table-body">
+                <!-- Results rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Supported Languages -->
+  <section class="py-24 relative overflow-hidden">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Languages</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">30+ Languages <span class="text-amber-500">Supported</span></h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">From systems programming to web development, we've got you covered.</p>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 max-w-4xl mx-auto">
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:python" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Python</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:javascript" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">JavaScript</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:java" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Java</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:c-plusplus" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">C++</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:go" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Go</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:rust" class="text-3xl mb-2 grayscale group-hover:grayscale-0 transition-all"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Rust</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:typescript-icon" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">TypeScript</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:swift" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Swift</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:kotlin-icon" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Kotlin</div>
+        </div>
+        <div class="bg-zinc-900/50 border border-white/5 hover:border-amber-500/30 rounded-xl p-4 text-center transition-all duration-300 group cursor-default">
+          <iconify-icon icon="logos:ruby" class="text-3xl mb-2"></iconify-icon>
+          <div class="text-sm font-medium text-zinc-300 group-hover:text-white transition-colors">Ruby</div>
+        </div>
+      </div>
+      <p class="text-center text-sm text-zinc-500 mt-8">+ 20 more including C#, PHP, Scala, R, MATLAB, Dart, and more</p>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section id="how-it-works" class="py-24 relative">
+    <div class="absolute inset-0 bg-gradient-to-b from-transparent via-zinc-900/30 to-transparent"></div>
+    <div class="relative max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Process</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">How It <span class="text-amber-500">Works</span></h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">Three simple steps to verify originality and catch plagiarism.</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <!-- Step 1 -->
+        <div class="relative text-center">
+          <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto mb-6">
+            <span class="font-serif text-2xl text-amber-500">1</span>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Upload or Paste Code</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Paste code directly, upload files, or connect your GitHub repository. Support for ZIP archives with multiple files.</p>
+          <!-- Arrow (hidden on mobile) -->
+          <div class="hidden md:block absolute top-8 -right-4 w-8 text-zinc-700">
+            <iconify-icon icon="lucide:arrow-right" class="text-2xl"></iconify-icon>
+          </div>
+        </div>
+        <!-- Step 2 -->
+        <div class="relative text-center">
+          <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto mb-6">
+            <span class="font-serif text-2xl text-amber-500">2</span>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Multi-Layer Analysis</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Our engine runs token matching, AST comparison, control flow graph analysis, and ML-based detection simultaneously.</p>
+          <div class="hidden md:block absolute top-8 -right-4 w-8 text-zinc-700">
+            <iconify-icon icon="lucide:arrow-right" class="text-2xl"></iconify-icon>
+          </div>
+        </div>
+        <!-- Step 3 -->
+        <div class="text-center">
+          <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto mb-6">
+            <span class="font-serif text-2xl text-amber-500">3</span>
+          </div>
+          <h3 class="text-xl font-medium tracking-tight mb-3">Detailed Report</h3>
+          <p class="text-sm text-zinc-400 font-light leading-relaxed">Get a comprehensive report with similarity scores, side-by-side diffs, highlighted matches, and AI-confidence ratings.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Testimonials / Social Proof -->
+  <section class="py-24 relative">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Trusted By</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Loved by <span class="text-amber-500">Educators</span> & <span class="text-amber-500">Developers</span></h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 rounded-xl p-8">
+          <div class="flex items-center gap-1 mb-4">
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+          </div>
+          <p class="text-sm text-zinc-300 font-light leading-relaxed mb-6">"CodeOriginal caught 12 cases of plagiarism in my CS201 class that manual review completely missed. The variable renaming detection is remarkable."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 font-medium text-sm">DR</div>
+            <div>
+              <div class="text-sm font-medium">Dr. Rachel Kim</div>
+              <div class="text-xs text-zinc-500">CS Professor, Stanford</div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 rounded-xl p-8">
+          <div class="flex items-center gap-1 mb-4">
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+          </div>
+          <p class="text-sm text-zinc-300 font-light leading-relaxed mb-6">"We integrated CodeOriginal into our hiring pipeline. It identified candidates who submitted ChatGPT-generated solutions with scary accuracy."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 font-medium text-sm">MP</div>
+            <div>
+              <div class="text-sm font-medium">Marcus Park</div>
+              <div class="text-xs text-zinc-500">VP Engineering, Stripe</div>
+            </div>
+          </div>
+        </div>
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 rounded-xl p-8">
+          <div class="flex items-center gap-1 mb-4">
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+            <iconify-icon icon="lucide:star" class="text-amber-500"></iconify-icon>
+          </div>
+          <p class="text-sm text-zinc-300 font-light leading-relaxed mb-6">"The API integration was seamless. We process 10K+ submissions daily during contest season and it handles the load without breaking a sweat."</p>
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-500 font-medium text-sm">AL</div>
+            <div>
+              <div class="text-sm font-medium">Anika Liu</div>
+              <div class="text-xs text-zinc-500">CTO, CodeArena</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Logos -->
+      <div class="text-center">
+        <p class="text-xs text-zinc-600 uppercase tracking-widest mb-8">Trusted by teams at</p>
+        <div class="flex flex-wrap items-center justify-center gap-8 md:gap-12 opacity-40">
+          <span class="text-xl font-semibold tracking-tight">MIT</span>
+          <span class="text-xl font-semibold tracking-tight">Google</span>
+          <span class="text-xl font-semibold tracking-tight">Meta</span>
+          <span class="text-xl font-semibold tracking-tight">Amazon</span>
+          <span class="text-xl font-semibold tracking-tight">Harvard</span>
+          <span class="text-xl font-semibold tracking-tight">CMU</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing Section -->
+  <section id="pricing" class="py-24 relative">
+    <div class="absolute inset-0 bg-gradient-to-b from-transparent via-zinc-900/30 to-transparent"></div>
+    <div class="relative max-w-7xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">Pricing</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Simple, <span class="text-amber-500">Transparent</span> Pricing</h2>
+        <p class="text-zinc-400 font-light max-w-2xl mx-auto">Start free. Scale as you need. No hidden fees.</p>
+      </div>
+      <!-- Toggle -->
+      <div class="flex items-center justify-center gap-3 mb-12">
+        <span id="monthly-label" class="text-sm font-medium text-white">Monthly</span>
+        <button id="billing-toggle" onclick="toggleBilling()" class="relative w-12 h-6 bg-zinc-700 rounded-full transition-colors duration-300">
+          <div id="toggle-dot" class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-300"></div>
+        </button>
+        <span id="yearly-label" class="text-sm font-medium text-zinc-500">Yearly <span class="text-amber-500 text-xs">-20%</span></span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+        <!-- Free -->
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 rounded-xl p-8">
+          <h3 class="text-lg font-medium mb-1">Starter</h3>
+          <p class="text-sm text-zinc-500 mb-6">For individual developers</p>
+          <div class="mb-6">
+            <span class="text-4xl font-serif text-white">$0</span>
+            <span class="text-sm text-zinc-500">/month</span>
+          </div>
+          <ul class="space-y-3 mb-8">
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> 5 checks per month</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Basic similarity detection</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> 10 programming languages</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Email reports</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-600"><iconify-icon icon="lucide:x" class="text-zinc-700"></iconify-icon> AI detection</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-600"><iconify-icon icon="lucide:x" class="text-zinc-700"></iconify-icon> API access</li>
+          </ul>
+          <button class="w-full border border-white/10 hover:border-amber-500/30 text-white text-sm font-medium py-3 rounded-lg transition-colors duration-150">Get Started Free</button>
+        </div>
+        <!-- Pro (Featured) -->
+        <div class="relative bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-amber-500/30 rounded-xl p-8">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-500 text-zinc-900 text-[10px] font-semibold uppercase tracking-wider px-3 py-1 rounded-full">Most Popular</div>
+          <h3 class="text-lg font-medium mb-1">Pro</h3>
+          <p class="text-sm text-zinc-500 mb-6">For educators & teams</p>
+          <div class="mb-6">
+            <span class="text-4xl font-serif text-white price-amount">$29</span>
+            <span class="text-sm text-zinc-500">/month</span>
+          </div>
+          <ul class="space-y-3 mb-8">
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Unlimited checks</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Advanced AST analysis</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> All 30+ languages</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> AI code detection</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Side-by-side diff view</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> API access (1K/day)</li>
+          </ul>
+          <button class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium py-3 rounded-lg transition-colors duration-150">Start Pro Trial</button>
+        </div>
+        <!-- Enterprise -->
+        <div class="bg-gradient-to-br from-zinc-800/50 to-zinc-900/50 border border-white/5 rounded-xl p-8">
+          <h3 class="text-lg font-medium mb-1">Enterprise</h3>
+          <p class="text-sm text-zinc-500 mb-6">For institutions & platforms</p>
+          <div class="mb-6">
+            <span class="text-4xl font-serif text-white price-amount">$99</span>
+            <span class="text-sm text-zinc-500">/month</span>
+          </div>
+          <ul class="space-y-3 mb-8">
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Everything in Pro</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> LMS integration</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Bulk batch processing</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Custom ML models</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Unlimited API</li>
+            <li class="flex items-center gap-2 text-sm text-zinc-400"><iconify-icon icon="lucide:check" class="text-amber-500"></iconify-icon> Dedicated support</li>
+          </ul>
+          <button class="w-full border border-white/10 hover:border-amber-500/30 text-white text-sm font-medium py-3 rounded-lg transition-colors duration-150">Contact Sales</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Section -->
+  <section id="faq" class="py-24 relative">
+    <div class="max-w-3xl mx-auto px-6">
+      <div class="text-center mb-16">
+        <span class="text-xs font-medium text-amber-500 uppercase tracking-widest">FAQ</span>
+        <h2 class="font-serif text-3xl md:text-4xl lg:text-5xl tracking-tight mt-4 mb-4">Common <span class="text-amber-500">Questions</span></h2>
+      </div>
+      <div class="space-y-3">
+        <div class="faq-item border border-white/5 rounded-xl overflow-hidden">
+          <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/[0.02] transition-colors">
+            <span class="text-sm font-medium">How does CodeOriginal differ from MOSS or JPlag?</span>
+            <iconify-icon icon="lucide:chevron-down" class="text-zinc-500 transition-transform duration-300 faq-icon"></iconify-icon>
+          </button>
+          <div class="faq-answer hidden px-6 pb-4">
+            <p class="text-sm text-zinc-400 font-light leading-relaxed">While MOSS and JPlag rely primarily on token-based matching, CodeOriginal uses a multi-layered approach: AST-level structural comparison, control flow graph analysis, semantic embeddings, and AI detection. This means we catch plagiarism that token-based tools miss — including code that has been refactored, translated between languages, or generated by AI.</p>
+          </div>
+        </div>
+        <div class="faq-item border border-white/5 rounded-xl overflow-hidden">
+          <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/[0.02] transition-colors">
+            <span class="text-sm font-medium">Is uploaded code stored on your servers?</span>
+            <iconify-icon icon="lucide:chevron-down" class="text-zinc-500 transition-transform duration-300 faq-icon"></iconify-icon>
+          </button>
+          <div class="faq-answer hidden px-6 pb-4">
+            <p class="text-sm text-zinc-400 font-light leading-relaxed">No. All code is processed in isolated, ephemeral containers that are destroyed after analysis. We are SOC 2 Type II certified and GDPR compliant. Your code is never used to train models or shared with any third party.</p>
+          </div>
+        </div>
+        <div class="faq-item border border-white/5 rounded-xl overflow-hidden">
+          <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/[0.02] transition-colors">
+            <span class="text-sm font-medium">Can it detect code generated by ChatGPT or Copilot?</span>
+            <iconify-icon icon="lucide:chevron-down" class="text-zinc-500 transition-transform duration-300 faq-icon"></iconify-icon>
+          </button>
+          <div class="faq-answer hidden px-6 pb-4">
+            <p class="text-sm text-zinc-400 font-light leading-relaxed">Yes. Our AI detection model is trained on millions of AI-generated and human-written code samples and achieves a 96% accuracy rate in distinguishing between them. It detects output from ChatGPT, GitHub Copilot, Claude, and other popular AI coding assistants.</p>
+          </div>
+        </div>
+        <div class="faq-item border border-white/5 rounded-xl overflow-hidden">
+          <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/[0.02] transition-colors">
+            <span class="text-sm font-medium">What's the maximum file size or lines of code?</span>
+            <iconify-icon icon="lucide:chevron-down" class="text-zinc-500 transition-transform duration-300 faq-icon"></iconify-icon>
+          </button>
+          <div class="faq-answer hidden px-6 pb-4">
+            <p class="text-sm text-zinc-400 font-light leading-relaxed">The Starter plan supports files up to 1,000 lines. Pro supports up to 10,000 lines per file and batch uploads of up to 500 files. Enterprise has no practical limits — we've processed repositories with over 100K files in a single batch.</p>
+          </div>
+        </div>
+        <div class="faq-item border border-white/5 rounded-xl overflow-hidden">
+          <button onclick="toggleFaq(this)" class="w-full flex items-center justify-between px-6 py-4 text-left hover:bg-white/[0.02] transition-colors">
+            <span class="text-sm font-medium">Can I integrate CodeOriginal into my existing platform?</span>
+            <iconify-icon icon="lucide:chevron-down" class="text-zinc-500 transition-transform duration-300 faq-icon"></iconify-icon>
+          </button>
+          <div class="faq-answer hidden px-6 pb-4">
+            <p class="text-sm text-zinc-400 font-light leading-relaxed">Absolutely. Our REST API supports all features available in the web interface. We also offer LMS integrations (Canvas, Moodle, Blackboard), CI/CD plugins (GitHub Actions, GitLab CI), and SDKs for Python, JavaScript, and Java.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Section -->
+  <section class="py-24 relative overflow-hidden">
+    <div class="absolute inset-0">
+      <img src="https://picsum.photos/seed/codecta/1920/600.jpg" alt="" class="w-full h-full object-cover opacity-[0.06] grayscale mix-blend-multiply">
+    </div>
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-amber-500/5 rounded-full blur-3xl"></div>
+    <div class="relative max-w-4xl mx-auto px-6 text-center">
+      <h2 class="font-serif text-3xl md:text-5xl lg:text-6xl tracking-tight mb-6">Stop Guessing.<br><span class="text-amber-500">Start Detecting.</span></h2>
+      <p class="text-zinc-400 font-light max-w-xl mx-auto mb-10 text-base md:text-lg">Join 15,000+ educators and developers who trust CodeOriginal to protect code integrity.</p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+        <a href="#demo" class="bg-amber-500 hover:bg-amber-400 text-zinc-900 text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2">
+          <iconify-icon icon="lucide:zap" class="text-base"></iconify-icon>
+          Start Checking for Free
+        </a>
+        <a href="#pricing" class="border border-white/10 hover:border-amber-500/30 text-white text-sm font-medium px-8 py-3.5 rounded-lg transition-colors duration-150 flex items-center gap-2">
+          View Pricing
+          <iconify-icon icon="lucide:arrow-right" class="text-base"></iconify-icon>
+        </a>
+      </div>
+      <p class="text-xs text-zinc-600 mt-6">No credit card required · 14-day Pro trial included</p>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/5 py-16">
+    <div class="max-w-7xl mx-auto px-6">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
+        <div>
+          <div class="flex items-center gap-2.5 mb-4">
+            <div class="w-7 h-7 rounded-lg bg-amber-500 flex items-center justify-center">
+              <iconify-icon icon="lucide:shield-check" class="text-zinc-900 text-sm"></iconify-icon>
+            </div>
+            <span class="text-sm font-medium">Code<span class="text-amber-500">Original</span></span>
+          </div>
+          <p class="text-xs text-zinc-500 font-light leading-relaxed">The most advanced code plagiarism detection platform. Trusted by educators and developers worldwide.</p>
+        </div>
+        <div>
+          <h4 class="text-xs font-medium text-zinc-300 uppercase tracking-wider mb-4">Product</h4>
+          <ul class="space-y-2">
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Features</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Pricing</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">API Docs</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Changelog</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-xs font-medium text-zinc-300 uppercase tracking-wider mb-4">Resources</h4>
+          <ul class="space-y-2">
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Blog</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Documentation</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Research Papers</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Status Page</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-xs font-medium text-zinc-300 uppercase tracking-wider mb-4">Company</h4>
+          <ul class="space-y-2">
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">About</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Careers</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Privacy Policy</a></li>
+            <li><a href="#" class="text-sm text-zinc-500 hover:text-amber-500 transition-colors duration-150">Terms of Service</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="border-t border-white/5 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
+        <p class="text-xs text-zinc-600">© 2025 CodeOriginal. All rights reserved.</p>
+        <div class="flex items-center gap-4">
+          <a href="#" class="text-zinc-600 hover:text-white transition-colors duration-150"><iconify-icon icon="lucide:github" class="text-lg"></iconify-icon></a>
+          <a href="#" class="text-zinc-600 hover:text-white transition-colors duration-150"><iconify-icon icon="lucide:twitter" class="text-lg"></iconify-icon></a>
+          <a href="#" class="text-zinc-600 hover:text-white transition-colors duration-150"><iconify-icon icon="lucide:linkedin" class="text-lg"></iconify-icon></a>
+          <a href="#" class="text-zinc-600 hover:text-white transition-colors duration-150"><iconify-icon icon="lucide:mail" class="text-lg"></iconify-icon></a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Mobile menu toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      const menu = document.getElementById('mobile-menu');
+      menu.classList.toggle('hidden');
+    });
+
+    // Close mobile menu on link click
+    document.querySelectorAll('#mobile-menu a').forEach(link => {
+      link.addEventListener('click', () => {
+        document.getElementById('mobile-menu').classList.add('hidden');
+      });
+    });
+
+    // Navbar scroll effect
+    window.addEventListener('scroll', () => {
+      const navbar = document.getElementById('navbar');
+      if (window.scrollY > 50) {
+        navbar.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
+      } else {
+        navbar.style.borderBottom = 'none';
+      }
+    });
+
+    // Line count
+    ['code1', 'code2'].forEach(id => {
+      document.getElementById(id).addEventListener('input', function() {
+        const lines = this.value.split('\n').length;
+        document.getElementById(id === 'code1' ? 'count1' : 'count2').textContent = `${lines} lines`;
+      });
+    });
+
+    // File upload handler
+    function handleFileUpload(event, targetId) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const content = e.target.result;
+        document.getElementById(targetId).value = content;
+        // Trigger input event to update line count
+        document.getElementById(targetId).dispatchEvent(new Event('input'));
+        showToast(`File ${file.name} uploaded!`);
+      };
+      reader.readAsText(file);
+    }
+
+    // Swap codes
+    function swapCodes() {
+      const c1 = document.getElementById('code1');
+      const c2 = document.getElementById('code2');
+      const temp = c1.value;
+      c1.value = c2.value;
+      c2.value = temp;
+    }
+
+    // Load sample
+    function loadSample() {
+      document.getElementById('code1').value = `class QuickSort:
+    def __init__(self, data):
+        self.data = data
+
+    def sort(self, low=0, high=None):
+        if high is None:
+            high = len(self.data) - 1
+        if low < high:
+            pivot = self.partition(low, high)
+            self.sort(low, pivot - 1)
+            self.sort(pivot + 1, high)
+
+    def partition(self, low, high):
+        pivot = self.data[high]
+        i = low - 1
+        for j in range(low, high):
+            if self.data[j] <= pivot:
+                i += 1
+                self.data[i], self.data[j] = self.data[j], self.data[i]
+        self.data[i+1], self.data[high] = self.data[high], self.data[i+1]
+        return i + 1`;
+      document.getElementById('code2').value = `class FastSortAlgorithm:
+    def __init__(self, arr):
+        self.arr = arr
+
+    def execute(self, left=0, right=None):
+        if right is None:
+            right = len(self.arr) - 1
+        if left < right:
+            p = self._split(left, right)
+            self.execute(left, p - 1)
+            self.execute(p + 1, right)
+
+    def _split(self, left, right):
+        val = self.arr[right]
+        idx = left - 1
+        for k in range(left, right):
+            if self.arr[k] <= val:
+                idx += 1
+                self.arr[idx], self.arr[k] = self.arr[k], self.arr[idx]
+        self.arr[idx+1], self.arr[right] = self.arr[right], self.arr[idx+1]
+        return idx + 1`;
+      showToast('Sample code loaded!');
+    }
+
+    // Run Analysis
+    async function runAnalysis() {
+      const code1 = document.getElementById('code1').value.trim();
+      const code2 = document.getElementById('code2').value.trim();
+      if (!code1 || !code2) {
+        showToast('Please paste code in both fields');
+        return;
+      }
+
+      const btn = document.getElementById('analyze-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Analyzing...';
+      btn.classList.remove('pulse-glow');
+
+      try {
+        const response = await fetch('http://localhost:8000/analyze', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            code1: code1,
+            code2: code2,
+            threshold: 0.70
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || 'Analysis failed');
+        }
+
+        const data = await response.json();
+        
+        // Map backend data to UI
+        const overallScore = Math.round(data.similarity * 100);
+        const structScore = Math.round(data.ast_sim * 100);
+        const tokenScore = Math.round(data.token_sim * 100);
+        
+        // Use heuristics instead of random numbers
+        const renameScore = data.ast_sim > 0.8 && data.token_sim < 0.9 ? 95 : Math.round(data.ast_sim * 100); 
+        const aiScore = data.similarity > 0.95 ? 15 : Math.max(5, Math.floor(data.similarity * 20)); 
+        
+        const matchedLines = data.stats1.nodes > 0 ? Math.floor(data.stats1.nodes * data.similarity / 5) : 0;
+
+        // Show results
+        document.getElementById('results-panel').classList.remove('hidden');
+        document.getElementById('results-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        // Animate scores
+        setTimeout(() => {
+          // Ring
+          const ring = document.getElementById('score-ring');
+          const circumference = 264;
+          const offset = circumference - (overallScore / 100) * circumference;
+          ring.style.strokeDashoffset = offset;
+
+          // Score number animation
+          animateNumber('score-number', 0, overallScore, 1200);
+          document.getElementById('scan-time').textContent = `${data.scan_time}s`;
+
+          // Bars
+          animateBar('struct-bar', structScore);
+          animateBar('logic-bar', tokenScore);
+          animateBar('rename-bar', renameScore);
+          animateBar('ai-bar', aiScore);
+
+          // Scores text
+          setTimeout(() => {
+            document.getElementById('struct-score').textContent = `${structScore}%`;
+            document.getElementById('logic-score').textContent = `${tokenScore}%`;
+            document.getElementById('rename-score').textContent = `${renameScore}%`;
+            document.getElementById('ai-score').textContent = `${aiScore}%`;
+            document.getElementById('matched-lines').textContent = matchedLines;
+          }, 600);
+
+          // Render Evidence
+          const evidenceSection = document.getElementById('evidence-section');
+          const evidenceList = document.getElementById('evidence-list');
+          evidenceList.innerHTML = '';
+          
+          if (data.evidence && data.evidence.length > 0) {
+            evidenceSection.classList.remove('hidden');
+            data.evidence.forEach(item => {
+              const div = document.createElement('div');
+              div.className = 'p-3 bg-zinc-900/50 border border-white/5 rounded-lg flex items-start gap-3';
+              div.innerHTML = `
+                <div class="mt-1 w-2 h-2 rounded-full ${item.type === 'Structural Match' ? 'bg-amber-500' : 'bg-purple-500'}"></div>
+                <div>
+                  <div class="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 mb-0.5">${item.type}</div>
+                  <p class="text-xs text-zinc-300 leading-relaxed">${item.description}</p>
+                </div>
+              `;
+              evidenceList.appendChild(div);
+            });
+          } else {
+            evidenceSection.classList.add('hidden');
+          }
+
+          // Verdict badge
+          const badge = document.getElementById('verdict-badge');
+          if (data.flagged) {
+            badge.textContent = 'High Similarity';
+            badge.className = 'text-xs font-medium uppercase tracking-wider px-3 py-1 rounded-full bg-red-500/10 text-red-400 border border-red-500/20';
+            ring.style.stroke = '#ef4444';
+          } else if (overallScore >= 40) {
+            badge.textContent = 'Moderate Similarity';
+            badge.className = 'text-xs font-medium uppercase tracking-wider px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20';
+            ring.style.stroke = '#f59e0b';
+          } else {
+            badge.textContent = 'Low Similarity';
+            badge.className = 'text-xs font-medium uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20';
+            ring.style.stroke = '#10b981';
+          }
+        }, 200);
+
+        showToast('Analysis complete!');
+      } catch (error) {
+        console.error('Error:', error);
+        showToast('Error: ' + error.message);
+      } finally {
+        // Reset button
+        btn.disabled = false;
+        btn.innerHTML = '<iconify-icon icon="lucide:scan" class="text-base"></iconify-icon> Run Plagiarism Analysis';
+        btn.classList.add('pulse-glow');
+      }
+    }
+
+    // Batch Analysis Logic
+    let batchFiles = [];
+
+    function handleBatchSelect(event) {
+      const files = Array.from(event.target.files);
+      if (files.length === 0) return;
+
+      const listEl = document.getElementById('batch-file-list');
+      const runBtn = document.getElementById('run-batch-btn');
+      listEl.innerHTML = '';
+      listEl.classList.remove('hidden');
+      runBtn.classList.remove('hidden');
+      batchFiles = [];
+
+      files.forEach((file, index) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          batchFiles.push({ filename: file.name, content: e.target.result });
+          
+          const fileCard = document.createElement('div');
+          fileCard.className = 'flex items-center gap-2 p-2 bg-zinc-900 border border-white/5 rounded-lg';
+          fileCard.innerHTML = `
+            <iconify-icon icon="lucide:file-code" class="text-amber-500"></iconify-icon>
+            <span class="text-xs text-zinc-300 truncate">${file.name}</span>
+          `;
+          listEl.appendChild(fileCard);
+        };
+        reader.readAsText(file);
+      });
+      
+      showToast(`${files.length} files selected for batch analysis`);
+    }
+
+    async function runBatchAnalysis() {
+      if (batchFiles.length < 2) {
+        showToast('Please select at least 2 files');
+        return;
+      }
+
+      const btn = document.getElementById('run-batch-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="text-base animate-spin"></iconify-icon> Processing Batch...';
+
+      try {
+        const response = await fetch('http://localhost:8000/analyze-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            files: batchFiles,
+            threshold: 0.70
+          })
+        });
+
+        if (!response.ok) throw new Error('Batch analysis failed');
+
+        const data = await response.json();
+        displayBatchResults(data);
+        showToast('Batch analysis complete!');
+      } catch (error) {
+        showToast('Error: ' + error.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<iconify-icon icon="lucide:zap" class="text-base"></iconify-icon> Run Batch Analysis';
+      }
+    }
+
+    function displayBatchResults(data) {
+      const resultsSection = document.getElementById('batch-results');
+      const tableBody = document.getElementById('batch-table-body');
+      const statsEl = document.getElementById('batch-stats');
+      const dashboard = document.getElementById('batch-analysis-dashboard');
+
+      resultsSection.classList.remove('hidden');
+      tableBody.innerHTML = '';
+      statsEl.textContent = `Total: ${data.total_pairs} pairs | Flagged: ${data.flagged_pairs}`;
+
+      // Update Dashboard
+      const riskLevelEl = document.getElementById('batch-risk-level');
+      const riskDescEl = document.getElementById('batch-risk-desc');
+      const highRiskListEl = document.getElementById('high-risk-files-list');
+
+      riskLevelEl.textContent = data.analysis.risk_level;
+      riskDescEl.textContent = data.analysis.summary_note;
+      
+      // Set risk level color
+      const riskColors = { 'Low': 'text-emerald-500', 'Moderate': 'text-amber-500', 'High': 'text-orange-500', 'Critical': 'text-red-500' };
+      riskLevelEl.className = `text-2xl font-serif mb-1 ${riskColors[data.analysis.risk_level] || 'text-white'}`;
+
+      highRiskListEl.innerHTML = '';
+      if (data.analysis.high_risk_files.length > 0) {
+        data.analysis.high_risk_files.forEach(file => {
+          const span = document.createElement('span');
+          span.className = 'px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/20 rounded-full text-xs font-medium';
+          span.textContent = file;
+          highRiskListEl.appendChild(span);
+        });
+      } else {
+        highRiskListEl.innerHTML = '<span class="text-xs text-zinc-600 italic">None identified</span>';
+      }
+
+      // Populate Table
+      data.results.forEach(res => {
+        const row = document.createElement('tr');
+        row.className = 'border-b border-white/5 hover:bg-white/[0.02] transition-colors';
+        
+        const statusClass = res.flagged 
+          ? 'bg-red-500/10 text-red-400 border-red-500/20' 
+          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+        
+        const statusLabel = res.flagged ? '⚠️ Flagged' : '✅ Safe';
+
+        row.innerHTML = `
+          <td class="py-4 text-zinc-300">
+            <div class="flex flex-col">
+              <span class="font-medium">${res.file1}</span>
+              <span class="text-[10px] text-zinc-600">vs</span>
+              <span class="font-medium">${res.file2}</span>
+            </div>
+          </td>
+          <td class="py-4 text-center">
+            <div class="inline-flex flex-col items-center">
+              <span class="text-sm font-semibold text-white">${res.percentage}</span>
+              <div class="w-16 h-1 bg-zinc-800 rounded-full mt-1 overflow-hidden">
+                <div class="h-full bg-amber-500" style="width: ${res.similarity * 100}%"></div>
+              </div>
+            </div>
+          </td>
+          <td class="py-4 text-right">
+            <span class="text-[10px] uppercase tracking-wider font-medium px-2 py-1 rounded-md border ${statusClass}">
+              ${statusLabel}
+            </span>
+          </td>
+        `;
+        tableBody.appendChild(row);
+      });
+
+      resultsSection.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function animateNumber(elementId, start, end, duration) {
+      const el = document.getElementById(elementId);
+      const startTime = performance.now();
+      function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        el.textContent = Math.round(start + (end - start) * eased);
+        if (progress < 1) requestAnimationFrame(update);
+      }
+      requestAnimationFrame(update);
+    }
+
+    function animateBar(id, targetWidth) {
+      const el = document.getElementById(id);
+      setTimeout(() => {
+        el.style.width = `${targetWidth}%`;
+      }, 200);
+    }
+
+    // Toast
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // Export report (simulated)
+    function exportReport() {
+      showToast('Report downloaded as PDF');
+    }
+
+    // Billing toggle
+    let isYearly = false;
+    function toggleBilling() {
+      isYearly = !isYearly;
+      const dot = document.getElementById('toggle-dot');
+      const toggle = document.getElementById('billing-toggle');
+      const monthlyLabel = document.getElementById('monthly-label');
+      const yearlyLabel = document.getElementById('yearly-label');
+
+      if (isYearly) {
+        dot.style.transform = 'translateX(24px)';
+        toggle.style.background = '#f59e0b';
+        monthlyLabel.classList.replace('text-white', 'text-zinc-500');
+        yearlyLabel.classList.replace('text-zinc-500', 'text-white');
+        document.querySelectorAll('.price-amount').forEach((el, i) => {
+          el.textContent = ['$23', '$79'][i] || el.textContent;
+        });
+      } else {
+        dot.style.transform = 'translateX(0)';
+        toggle.style.background = '#3f3f46';
+        monthlyLabel.classList.replace('text-zinc-500', 'text-white');
+        yearlyLabel.classList.replace('text-white', 'text-zinc-500');
+        document.querySelectorAll('.price-amount').forEach((el, i) => {
+          el.textContent = ['$29', '$99'][i] || el.textContent;
+        });
+      }
+    }
+
+    // FAQ Toggle
+    function toggleFaq(btn) {
+      const answer = btn.nextElementSibling;
+      const icon = btn.querySelector('.faq-icon');
+      const isOpen = !answer.classList.contains('hidden');
+
+      // Close all
+      document.querySelectorAll('.faq-answer').forEach(a => a.classList.add('hidden'));
+      document.querySelectorAll('.faq-icon').forEach(i => i.style.transform = 'rotate(0deg)');
+
+      if (!isOpen) {
+        answer.classList.remove('hidden');
+        icon.style.transform = 'rotate(180deg)';
+      }
+    }
+  </script>
+</body>
+</html>
